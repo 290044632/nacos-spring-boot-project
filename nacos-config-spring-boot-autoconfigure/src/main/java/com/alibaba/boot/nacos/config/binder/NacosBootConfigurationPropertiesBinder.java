@@ -25,6 +25,9 @@ import com.alibaba.nacos.spring.core.env.NacosPropertySource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.context.properties.ConfigurationBeanFactoryMetadata;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -37,46 +40,58 @@ import org.springframework.core.env.StandardEnvironment;
  * @since 0.2.2
  */
 public class NacosBootConfigurationPropertiesBinder
-		extends NacosConfigurationPropertiesBinder {
+        extends NacosConfigurationPropertiesBinder {
 
-	private final Logger logger = LoggerFactory
-			.getLogger(NacosBootConfigurationPropertiesBinder.class);
+    private final Logger logger = LoggerFactory
+            .getLogger(NacosBootConfigurationPropertiesBinder.class);
 
-	private ConfigurationBeanFactoryMetadata beanFactoryMetadata;
-	private StandardEnvironment environment = new StandardEnvironment();
+    //	private ConfigurationBeanFactoryMetadata beanFactoryMetadata;
+    private StandardEnvironment environment = new StandardEnvironment();
+    ConfigurableListableBeanFactory beanFactory;
 
-	public NacosBootConfigurationPropertiesBinder(
-			ConfigurableApplicationContext applicationContext) {
-		super(applicationContext);
-		this.beanFactoryMetadata = applicationContext.getBean(
-				ConfigurationBeanFactoryMetadata.BEAN_NAME,
-				ConfigurationBeanFactoryMetadata.class);
-	}
+    public NacosBootConfigurationPropertiesBinder(
+            ConfigurableApplicationContext applicationContext) {
+        super(applicationContext);
+//		this.beanFactoryMetadata = applicationContext.getBean(
+//				ConfigurationBeanFactoryMetadata.BEAN_NAME,
+//				ConfigurationBeanFactoryMetadata.class);
+        this.beanFactory = applicationContext.getBeanFactory();
+    }
 
-	@Override
-	protected void doBind(Object bean, String beanName, String dataId, String groupId,
-			String configType, NacosConfigurationProperties properties, String content,
-			ConfigService configService) {
-		String name = "nacos-bootstrap-" + beanName;
-		NacosPropertySource propertySource = new NacosPropertySource(name, dataId,
-				groupId, content, configType);
-		environment.getPropertySources().addLast(propertySource);
-		Binder binder = Binder.get(environment);
-		ResolvableType type = getBeanType(bean, beanName);
-		Bindable<?> target = Bindable.of(type).withExistingValue(bean);
-		binder.bind(properties.prefix(), target);
-		publishBoundEvent(bean, beanName, dataId, groupId, properties, content,
-				configService);
-		publishMetadataEvent(bean, beanName, dataId, groupId, properties);
-		environment.getPropertySources().remove(name);
-	}
+    @Override
+    protected void doBind(Object bean, String beanName, String dataId, String groupId,
+                          String configType, NacosConfigurationProperties properties, String content,
+                          ConfigService configService) {
+        String name = "nacos-bootstrap-" + beanName;
+        NacosPropertySource propertySource = new NacosPropertySource(name, dataId,
+                groupId, content, configType);
+        environment.getPropertySources().addLast(propertySource);
+        Binder binder = Binder.get(environment);
+        ResolvableType type = getBeanType(bean, beanName);
+        Bindable<?> target = Bindable.of(type).withExistingValue(bean);
+        binder.bind(properties.prefix(), target);
+        publishBoundEvent(bean, beanName, dataId, groupId, properties, content,
+                configService);
+        publishMetadataEvent(bean, beanName, dataId, groupId, properties);
+        environment.getPropertySources().remove(name);
+    }
 
-	private ResolvableType getBeanType(Object bean, String beanName) {
-		Method factoryMethod = this.beanFactoryMetadata.findFactoryMethod(beanName);
-		if (factoryMethod != null) {
-			return ResolvableType.forMethodReturnType(factoryMethod);
-		}
-		return ResolvableType.forClass(bean.getClass());
-	}
+    private ResolvableType getBeanType(Object bean, String beanName) {
+
+//        Method factoryMethod = this.beanFactoryMetadata.findFactoryMethod(beanName);
+//        if (factoryMethod != null) {
+//            return ResolvableType.forMethodReturnType(factoryMethod);
+//        }
+//        return ResolvableType.forClass(bean.getClass());
+        if (beanFactory.containsBeanDefinition(beanName)) {
+            BeanDefinition beanDefinition = beanFactory.getMergedBeanDefinition(beanName);
+            if (beanDefinition instanceof RootBeanDefinition) {
+                Method resolvedFactoryMethod = ((RootBeanDefinition) beanDefinition).getResolvedFactoryMethod();
+                if (null != resolvedFactoryMethod)
+                    return ResolvableType.forMethodReturnType(resolvedFactoryMethod);
+            }
+        }
+        return ResolvableType.forClass(bean.getClass());
+    }
 
 }
